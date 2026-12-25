@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/operation"
 	"google.golang.org/grpc/codes"
@@ -31,6 +33,24 @@ type store struct {
 	order      []string
 	databases  map[string]*databaseServer
 	operations map[string]*operation.Operation
+	events     []event
+	external   int
+}
+
+// event это строка журнала на странице.
+type event struct {
+	Time string `json:"time"`
+	Text string `json:"text"`
+}
+
+const maxEvents = 30
+
+func (s *store) record(text string) {
+	s.events = append(s.events, event{Time: time.Now().Format(time.TimeOnly), Text: text})
+	if len(s.events) > maxEvents {
+		s.events = s.events[len(s.events)-maxEvents:]
+	}
+	log.Print(text)
 }
 
 func newStore() *store {
@@ -82,6 +102,19 @@ func checkName[T resource](s *store, name, id, kind string) error {
 	return nil
 }
 
+// nameFilter разбирает фильтр вида name = "web-1", которым провайдер ищет ресурс по имени.
+func nameFilter(filter string) (func(name string) bool, error) {
+	if filter == "" {
+		return func(string) bool { return true }, nil
+	}
+	field, value, _ := strings.Cut(filter, "=")
+	if strings.TrimSpace(field) != "name" {
+		return nil, status.Errorf(codes.Unimplemented, "Эмулятор Yandex Cloud не понимает фильтр %s", filter)
+	}
+	wanted := strings.Trim(strings.TrimSpace(value), "\"'")
+	return func(name string) bool { return name == wanted }, nil
+}
+
 func (s *store) put(item resource) {
 	if _, ok := s.resources[item.GetId()]; !ok {
 		s.order = append(s.order, item.GetId())
@@ -123,6 +156,6 @@ func (s *store) done(event string, metadata, response proto.Message) (*operation
 		Result:      &operation.Operation_Response{Response: packedResponse},
 	}
 	s.operations[result.Id] = result
-	log.Print(event)
+	s.record(event)
 	return result, nil
 }

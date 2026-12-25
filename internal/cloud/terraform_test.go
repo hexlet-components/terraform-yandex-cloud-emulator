@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,6 +29,8 @@ type project struct {
 	dir  string
 	env  []string
 	main string
+	// console это страница того же облака
+	console http.Handler
 }
 
 // newProject поднимает облако и готовит настоящего провайдера. Провайдеры лежат в
@@ -46,13 +49,14 @@ func newProject(t *testing.T, name string) *project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewServer(listener.Addr().String(), credentials.NewServerTLSFromCert(&certificate))
+	server, console := NewServer(listener.Addr().String(), credentials.NewServerTLSFromCert(&certificate))
 	go func() {
 		if err := server.Serve(listener); err != nil {
 			t.Errorf("сервер остановился: %v", err)
 		}
 	}()
 	t.Cleanup(server.Stop)
+	p.console = console
 
 	p.write("ca.pem", authority)
 	p.write("terraform.tfrc", fmt.Sprintf("provider_installation {\n  filesystem_mirror {\n    path = %q\n  }\n}\n", mirror))

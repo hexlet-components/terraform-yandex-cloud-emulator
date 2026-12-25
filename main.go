@@ -4,8 +4,10 @@ package main
 import (
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/hexlet-components/terraform-yandex-cloud-emulator/internal/cloud"
 	"google.golang.org/grpc/credentials"
@@ -26,6 +28,15 @@ func main() {
 	if err != nil {
 		log.Fatalf("занять адрес: %v", err)
 	}
-	log.Printf("Эмулятор Yandex Cloud слушает %s", address)
-	log.Fatal(cloud.NewServer(address, tls).Serve(listener))
+	port := os.Getenv("WEB_PORT")
+	if port == "" {
+		port = "8080"
+	}
+	server, console := cloud.NewServer(address, tls)
+	go func() {
+		page := &http.Server{Addr: ":" + port, Handler: console, ReadHeaderTimeout: 5 * time.Second}
+		log.Fatalf("открыть страницу: %v", page.ListenAndServe())
+	}()
+	log.Printf("Эмулятор Yandex Cloud слушает %s, страница на порту %s", address, port)
+	log.Fatal(server.Serve(listener))
 }

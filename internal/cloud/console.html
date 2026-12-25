@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Учебное облако</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f3f6fa, #12161d);
+    --card: light-dark(#ffffff, #1c222c);
+    --text: light-dark(#1b2430, #e7ebf1);
+    --muted: light-dark(#586474, #9ba7b6);
+    --line: light-dark(#cfd8e3, #37414f);
+    --network: light-dark(#2f6fde, #7eaaf5);
+    --subnet: light-dark(#0b8073, #52c5b5);
+    --open: light-dark(#c2540a, #f79a54);
+    --fresh: light-dark(#fff3c4, #4a3f14);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+  header, main { max-width: 1040px; margin: 0 auto; padding: 20px; }
+  header { padding-bottom: 0; }
+  h1 { margin: 0; font-size: 23px; }
+  h2 { margin: 28px 0 8px; font-size: 16px; }
+  p { margin: 2px 0; }
+  code { font-family: ui-monospace, monospace; font-size: .93em; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .empty { padding: 48px 20px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; }
+
+  #map { position: relative; }
+  #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #wires path { fill: none; stroke: var(--open); stroke-width: 2.5; }
+  #wires circle { fill: var(--open); }
+  .internet { padding: 9px 16px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font-weight: 600; text-align: center; }
+  .internet.open { border-color: var(--open); color: var(--open); }
+
+  .network { margin-top: 34px; padding: 14px 16px 16px; border: 2px solid var(--network); border-radius: 14px; }
+  .subnets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 14px; margin-top: 12px; }
+  /* Справа внутри подсети оставлена дорожка для линии из интернета */
+  .subnet { padding: 12px 34px 14px 14px; border: 2px solid var(--subnet); border-radius: 12px; }
+  .kind { font-size: 13px; font-weight: 600; }
+  .network > .kind { color: var(--network); }
+  .subnet > .kind { color: var(--subnet); }
+  .name { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+
+  .card { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .card summary { padding: 11px 13px; border-radius: 10px; cursor: pointer; list-style: none; }
+  .card summary::-webkit-details-marker { display: none; }
+  .card summary::after { content: 'Подробнее'; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  .card[open] summary::after { content: 'Свернуть'; }
+  .card.open-to-internet { border-color: var(--open); }
+  .card.stopped .name { color: var(--muted); }
+  .access { font-weight: 600; }
+  .open-to-internet .access { color: var(--open); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0; padding: 0 13px 13px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  ol { margin: 0; padding: 0; list-style: none; }
+  li time { margin-right: 12px; color: var(--muted); font-family: ui-monospace, monospace; font-size: .93em; }
+
+  @keyframes fresh { from { background: var(--fresh); } }
+  .fresh { animation: fresh 2.5s ease-out; }
+  @keyframes appear { from { opacity: 0; transform: translateY(-6px); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .new { animation: appear .35s ease-out, fresh 2.5s ease-out; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Учебное облако</h1>
+  <p class="muted" id="status" role="status">Загружаем ресурсы</p>
+</header>
+<main>
+  <div id="map"></div>
+  <h2>События</h2>
+  <ol id="events"></ol>
+</main>
+<script>
+  const map = document.querySelector('#map')
+  const status = document.querySelector('#status')
+  const events = document.querySelector('#events')
+  const expanded = new Set()
+  let seen = null
+  let previous = ''
+
+  const element = (tag, className, ...children) => {
+    const node = document.createElement(tag)
+    if (className) node.className = className
+    node.append(...children)
+    return node
+  }
+  const code = text => element('code', '', text)
+
+  // mark сравнивает ресурс с прошлым ответом. При первой загрузке отмечать нечего.
+  const mark = (node, item, current) => {
+    const own = JSON.stringify({ ...item, subnets: null, servers: null, databases: null })
+    const key = `${node.dataset.kind}:${item.id}`
+    current.set(key, own)
+    if (seen && !seen.has(key)) node.classList.add('new')
+    else if (seen && seen.get(key) !== own) node.classList.add('fresh')
+    return node
+  }
+
+  const card = ({ item, kind, open, access, address, rows, stopped }, current) => {
+    const node = element('details', `card ${open ? 'open-to-internet' : ''} ${stopped ? 'stopped' : ''}`,
+      element('summary', '',
+        element('div', 'kind muted', kind),
+        element('div', 'name', item.name || 'Без имени'),
+        element('p', 'access', access),
+        element('p', '', code(address))),
+      element('dl', '', ...rows.flatMap(([key, value]) => [element('dt', '', key), element('dd', '', value)])))
+    node.dataset.kind = kind
+    const key = item.host || item.id
+    node.open = expanded.has(key)
+    node.addEventListener('toggle', () => {
+      node.open ? expanded.add(key) : expanded.delete(key)
+      drawWires()
+    })
+    return mark(node, item, current)
+  }
+
+  const server = (item, current) => card({
+    item,
+    kind: item.running ? 'Сервер' : 'Сервер остановлен',
+    stopped: !item.running,
+    open: item.external !== '',
+    access: item.external ? 'Открыт в интернет' : 'Закрыт от интернета',
+    address: item.external || item.internal,
+    rows: [
+      ['Внутренний IP', code(item.internal)],
+      ['Внешний IP', item.external ? code(item.external) : 'нет'],
+      ['Ядра', String(item.cores)],
+      ['Память', `${item.memory} ГБ`],
+      ['Диск', `${item.disk} ГБ`],
+      ['Образ', item.image],
+      ['ID', code(item.id)],
+    ],
+  }, current)
+
+  const database = (item, current) => card({
+    item,
+    kind: `PostgreSQL ${item.version}`,
+    open: item.public,
+    access: item.public ? 'Открыта в интернет' : 'Закрыта от интернета',
+    address: item.host,
+    rows: [['Базы', item.databases.join(', ') || 'нет'], ['ID', code(item.id)]],
+  }, current)
+
+  const box = (className, kind, item, current, ...children) => {
+    const node = element('section', className, element('div', 'kind', kind), element('div', 'name', item.name || 'Без имени'), ...children)
+    node.dataset.kind = kind
+    return mark(node, item, current)
+  }
+
+  const subnet = (item, current) => box('subnet', 'Подсеть', item, current,
+    element('p', 'muted', code(item.cidr.join(', '))),
+    ...item.servers.map(value => server(value, current)),
+    ...item.databases.map(value => database(value, current)),
+    ...(item.servers.length + item.databases.length ? [] : [element('p', 'muted', 'Пока пусто')]))
+
+  const network = (item, current) => box('network', 'Сеть', item, current,
+    item.subnets.length
+      ? element('div', 'subnets', ...item.subnets.map(value => subnet(value, current)))
+      : element('p', 'muted', 'Подсетей пока нет'))
+
+  const empty = () => element('div', 'empty',
+    element('p', 'name', 'В облаке пока ничего нет'),
+    element('p', 'muted', 'Опишите ресурсы и выполните в терминале ', code('terraform apply')))
+
+  // Линия спускается по дорожке справа от карточек, поэтому не проходит через них.
+  const drawWires = () => {
+    const svg = map.querySelector('#wires')
+    if (!svg) return
+    const origin = map.getBoundingClientRect()
+    const start = map.querySelector('.internet').getBoundingClientRect().bottom - origin.top
+    const shape = (tag, attributes) => {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value)
+      return node
+    }
+    svg.replaceChildren(...[...map.querySelectorAll('.open-to-internet')].flatMap(node => {
+      const target = node.getBoundingClientRect()
+      const x = target.right - origin.left
+      const y = target.top - origin.top + 24
+      return [shape('path', { d: `M${x + 17} ${start}V${y}H${x}` }), shape('circle', { cx: x, cy: y, r: 5 })]
+    }))
+  }
+
+  const render = ({ networks, disks, events: log }) => {
+    const current = new Map()
+    const blocks = networks.map(item => network(item, current))
+    if (blocks.length) {
+      const wires = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      wires.id = 'wires'
+      wires.setAttribute('aria-hidden', 'true')
+      const open = blocks.some(node => node.querySelector('.open-to-internet'))
+      map.replaceChildren(element('div', `internet ${open ? 'open' : ''}`, 'Интернет'), ...blocks, wires)
+    } else {
+      map.replaceChildren(empty())
+    }
+    if (disks.length) map.append(element('p', 'muted', `Диски без сервера: ${disks.join(', ')}`))
+    events.replaceChildren(...log.map(item => element('li', '', element('time', '', item.time), item.text)))
+    seen = current
+    drawWires()
+  }
+
+  const refresh = async () => {
+    try {
+      const response = await fetch('api/cloud')
+      if (!response.ok) throw new Error(response.status)
+      const text = await response.text()
+      status.textContent = 'Страница обновляется сама'
+      if (text !== previous) {
+        previous = text
+        render(JSON.parse(text))
+      }
+    } catch {
+      status.textContent = 'Облако не отвечает, пробуем подключиться снова'
+    } finally {
+      setTimeout(refresh, 1000)
+    }
+  }
+  new ResizeObserver(drawWires).observe(map)
+  refresh()
+</script>
+</body>
+</html>
