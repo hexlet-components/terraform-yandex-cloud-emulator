@@ -1,0 +1,44 @@
+[tools]
+betterleaks = "latest"
+# Минор совпадает с images/go/Dockerfile в hexlet-exercise-kit
+go = "1.27"
+"go:golang.org/x/vuln/cmd/govulncheck" = "latest"
+golangci-lint = "latest"
+hk = "2"
+jactionlint = "latest"
+lychee = "latest"
+node = "26"
+"npm:@commitlint/cli" = "latest"
+"npm:@commitlint/config-conventional" = "latest"
+osv-scanner = "latest"
+pkl = "latest"
+rumdl = "latest"
+# Версия из images/terraform/Dockerfile, с ней работают практики
+terraform = "1.17.3"
+typos = "latest"
+
+[env]
+TERRAFORM_MIRROR = "{{config_root}}/.providers"
+
+# Задачи проекта живут здесь и в mise-tasks, Makefile только проксирует
+# make <задача> в mise run.
+[tasks.setup]
+description = "Поставить зависимости и git-хуки"
+run = ["go mod download", "mise run providers", "hk install"]
+
+[tasks.build]
+description = "Собрать эмулятор в dist"
+run = "CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o dist/ ."
+
+[tasks.test]
+description = "Прогнать сценарии настоящим Terraform"
+depends = ["providers"]
+run = "go test ./..."
+
+[tasks.check]
+description = "Все проверки, тот же набор, что гоняет CI"
+run = "hk check --all"
+
+[tasks.fix]
+description = "Применить автоисправления"
+run = "hk fix --all"

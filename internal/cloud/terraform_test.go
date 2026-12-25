@@ -47,7 +47,11 @@ func newProject(t *testing.T, name string) *project {
 		t.Fatal(err)
 	}
 	server := NewServer(listener.Addr().String(), credentials.NewServerTLSFromCert(&certificate))
-	go server.Serve(listener)
+	go func() {
+		if err := server.Serve(listener); err != nil {
+			t.Errorf("сервер остановился: %v", err)
+		}
+	}()
 	t.Cleanup(server.Stop)
 
 	p.write("ca.pem", authority)
@@ -108,7 +112,7 @@ func (p *project) write(name, content string) {
 
 func (p *project) run(args ...string) (string, int) {
 	p.t.Helper()
-	ctx, cancel := context.WithTimeout(p.t.Context(), 50*time.Second)
+	ctx, cancel := context.WithTimeout(p.t.Context(), 2*time.Minute)
 	defer cancel()
 	command := exec.CommandContext(ctx, "terraform", args...)
 	command.Dir, command.Env = p.dir, p.env

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#MISE description="Скачать провайдеров Terraform для тестов"
+set -euo pipefail
+
+# Раскладка filesystem_mirror с распакованными провайдерами: terraform init
+# ставит на них ссылки и не ходит в реестр, который открыт не из каждой страны.
+fetch() {
+  local source=$1 version=$2 sha256=$3 url=$4
+  local target="$TERRAFORM_MIRROR/registry.terraform.io/$source/$version/linux_amd64"
+  if [ -d "$target" ]; then
+    return
+  fi
+  echo "Скачиваю $source $version"
+  local work
+  work=$(mktemp -d)
+  curl -fsSL --retry 3 -o "$work/provider.zip" "$url"
+  echo "$sha256  $work/provider.zip" | sha256sum -c - >/dev/null
+  unzip -q "$work/provider.zip" -d "$work/files"
+  chmod 0755 "$work/files"
+  mkdir -p "$(dirname "$target")"
+  mv "$work/files" "$target"
+  rm -r "$work"
+}
+
+if [ "$(uname -sm)" != "Linux x86_64" ]; then
+  echo "Тесты рассчитаны на linux_amd64, как образ практик" >&2
+  exit 1
+fi
+
+# Версия провайдера Yandex та же, что в images/terraform/Dockerfile, её
+# поднимают вместе. random и local нужны модулю из урока «Модули».
+fetch yandex-cloud/yandex 0.272.0 37b15f5e32d3cd17e212efdbdae48ca867529349d229aa44f2061e64eda4fd4c \
+  https://github.com/yandex-cloud/terraform-provider-yandex/releases/download/v0.272.0/terraform-provider-yandex_0.272.0_linux_amd64.zip
+fetch hashicorp/random 3.9.1 60b4f8a8ef18f52bf8e19215229dae408bee732825964092db7c989fd2de4097 \
+  https://hashicorp-releases.yandexcloud.net/terraform-provider-random/3.9.1/terraform-provider-random_3.9.1_linux_amd64.zip
+fetch hashicorp/local 2.9.1 a8ea1c155bd5e0d695a28d3c0e2f542de8844e1791ea021f015a3f08e1c059e1 \
+  https://hashicorp-releases.yandexcloud.net/terraform-provider-local/2.9.1/terraform-provider-local_2.9.1_linux_amd64.zip
