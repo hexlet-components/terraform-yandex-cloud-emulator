@@ -44,17 +44,13 @@ func (c *clusters) Get(_ context.Context, request *postgresql.GetClusterRequest)
 
 // List нужен источнику данных: он ищет кластер фильтром вида name = "pgcluster".
 func (c *clusters) List(_ context.Context, request *postgresql.ListClustersRequest) (*postgresql.ListClustersResponse, error) {
-	name, filtered := "", request.Filter != ""
-	if filtered {
-		field, value, _ := strings.Cut(request.Filter, "=")
-		if strings.TrimSpace(field) != "name" {
-			return nil, status.Errorf(codes.Unimplemented, "Эмулятор Yandex Cloud не понимает фильтр %s", request.Filter)
-		}
-		name = strings.Trim(strings.TrimSpace(value), `"'`)
+	matches, err := nameFilter(request.Filter)
+	if err != nil {
+		return nil, err
 	}
 	response := &postgresql.ListClustersResponse{}
 	for _, cluster := range list[*postgresql.Cluster](c.store) {
-		if cluster.FolderId == request.FolderId && (!filtered || cluster.Name == name) {
+		if cluster.FolderId == request.FolderId && matches(cluster.Name) {
 			response.Clusters = append(response.Clusters, cluster)
 		}
 	}

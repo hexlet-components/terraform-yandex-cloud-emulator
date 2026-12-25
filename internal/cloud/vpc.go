@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/compute/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/mdb/postgresql/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/operation"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/vpc/v1"
@@ -129,6 +130,13 @@ func (n *subnets) Delete(_ context.Context, request *vpc.DeleteSubnetRequest) (*
 	subnet, err := find[*vpc.Subnet](n.store, request.SubnetId, "подсеть")
 	if err != nil {
 		return nil, err
+	}
+	for _, instance := range list[*compute.Instance](n.store) {
+		for _, networkInterface := range instance.NetworkInterfaces {
+			if networkInterface.SubnetId == subnet.Id {
+				return nil, status.Errorf(codes.FailedPrecondition, "Подсеть нельзя удалить, пока в ней есть сервер %s", title(instance))
+			}
+		}
 	}
 	for _, server := range n.store.databases {
 		for _, host := range server.hosts {

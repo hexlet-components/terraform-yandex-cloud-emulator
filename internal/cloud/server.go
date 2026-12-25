@@ -2,8 +2,10 @@ package cloud
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/compute/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/endpoint"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/mdb/postgresql/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/operation"
@@ -15,8 +17,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// NewServer собирает сервер облака. По address провайдер ищет каждый из сервисов.
-func NewServer(address string, tls credentials.TransportCredentials) *grpc.Server {
+// NewServer собирает сервер облака и страницу, которая показывает его ресурсы.
+// По address провайдер ищет каждый из сервисов.
+func NewServer(address string, tls credentials.TransportCredentials) (*grpc.Server, http.Handler) {
 	s := newStore()
 	server := grpc.NewServer(
 		grpc.Creds(tls),
@@ -30,7 +33,10 @@ func NewServer(address string, tls credentials.TransportCredentials) *grpc.Serve
 	postgresql.RegisterClusterServiceServer(server, &clusters{store: s})
 	postgresql.RegisterUserServiceServer(server, &users{store: s})
 	postgresql.RegisterDatabaseServiceServer(server, &databases{store: s})
-	return server
+	compute.RegisterImageServiceServer(server, &images{})
+	compute.RegisterDiskServiceServer(server, &disks{store: s})
+	compute.RegisterInstanceServiceServer(server, &instances{store: s})
+	return server, newConsole(s)
 }
 
 // intercept выполняет запросы по одному, потому что Terraform создаёт
