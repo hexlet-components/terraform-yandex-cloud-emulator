@@ -56,7 +56,7 @@ func newID(prefix string) string {
 func find[T resource](s *store, id, kind string) (T, error) {
 	item, ok := s.resources[id].(T)
 	if !ok {
-		return item, status.Errorf(codes.NotFound, "В учебном облаке нет ресурса (%s) с id %q", kind, id)
+		return item, status.Errorf(codes.NotFound, "В эмуляторе Yandex Cloud нет ресурса (%s) с id %q", kind, id)
 	}
 	return item, nil
 }
@@ -76,7 +76,7 @@ func list[T resource](s *store) []T {
 func checkName[T resource](s *store, name, id, kind string) error {
 	for _, item := range list[T](s) {
 		if name != "" && item.GetName() == name && item.GetId() != id {
-			return status.Errorf(codes.AlreadyExists, "В учебном облаке уже есть %s с именем %s", kind, name)
+			return status.Errorf(codes.AlreadyExists, "В эмуляторе Yandex Cloud уже есть %s с именем %s", kind, name)
 		}
 	}
 	return nil

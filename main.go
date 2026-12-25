@@ -1,4 +1,4 @@
-// Учебное облако отвечает настоящему провайдеру Yandex для Terraform на локальном адресе.
+// Эмулятор Yandex Cloud отвечает настоящему провайдеру Yandex для Terraform на локальном адресе.
 package main
 
 import (
@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hexlet-components/terraform-training-cloud/internal/cloud"
+	"github.com/hexlet-components/terraform-yandex-cloud-emulator/internal/cloud"
 	"google.golang.org/grpc/credentials"
 )
 
@@ -26,6 +26,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("занять адрес: %v", err)
 	}
-	log.Printf("Учебное облако слушает %s", address)
+	log.Printf("Эмулятор Yandex Cloud слушает %s", address)
 	log.Fatal(cloud.NewServer(address, tls).Serve(listener))
 }

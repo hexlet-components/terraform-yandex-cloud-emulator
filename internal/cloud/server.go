@@ -57,7 +57,7 @@ func refuse(_ any, stream grpc.ServerStream) error {
 
 func unsupportedMethod(fullMethod string) error {
 	name := fullMethod[strings.LastIndex(fullMethod, ".")+1:]
-	return status.Errorf(codes.Unimplemented, "Учебное облако не поддерживает %s", strings.ReplaceAll(name, "/", "."))
+	return status.Errorf(codes.Unimplemented, "Эмулятор Yandex Cloud не поддерживает %s", strings.ReplaceAll(name, "/", "."))
 }
 
 type endpoints struct {
@@ -89,7 +89,7 @@ type operations struct {
 func (o *operations) Get(_ context.Context, request *operation.GetOperationRequest) (*operation.Operation, error) {
 	result, ok := o.store.operations[request.OperationId]
 	if !ok {
-		return nil, status.Errorf(codes.NotFound, "В учебном облаке нет операции с id %q", request.OperationId)
+		return nil, status.Errorf(codes.NotFound, "В эмуляторе Yandex Cloud нет операции с id %q", request.OperationId)
 	}
 	return result, nil
 }

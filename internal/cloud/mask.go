@@ -23,7 +23,7 @@ func applyMask[T proto.Message](current, desired T, paths []string) (T, error) {
 }
 
 func unsupportedField(path string) error {
-	return status.Errorf(codes.Unimplemented, "Учебное облако не умеет менять поле %s", path)
+	return status.Errorf(codes.Unimplemented, "Эмулятор Yandex Cloud не умеет менять поле %s", path)
 }
 
 func copyPath(target, source protoreflect.Message, path []string) bool {

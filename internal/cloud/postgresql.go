@@ -48,7 +48,7 @@ func (c *clusters) List(_ context.Context, request *postgresql.ListClustersReque
 	if filtered {
 		field, value, _ := strings.Cut(request.Filter, "=")
 		if strings.TrimSpace(field) != "name" {
-			return nil, status.Errorf(codes.Unimplemented, "Учебное облако не понимает фильтр %s", request.Filter)
+			return nil, status.Errorf(codes.Unimplemented, "Эмулятор Yandex Cloud не понимает фильтр %s", request.Filter)
 		}
 		name = strings.Trim(strings.TrimSpace(value), `"'`)
 	}
@@ -64,7 +64,7 @@ func (c *clusters) List(_ context.Context, request *postgresql.ListClustersReque
 func (c *clusters) Create(_ context.Context, request *postgresql.CreateClusterRequest) (*operation.Operation, error) {
 	if len(request.UserSpecs) > 0 || len(request.DatabaseSpecs) > 0 {
 		return nil, status.Error(codes.InvalidArgument,
-			"Учебное облако не создаёт пользователей и базы внутри кластера, опишите их ресурсами yandex_mdb_postgresql_user и yandex_mdb_postgresql_database")
+			"Эмулятор Yandex Cloud не создаёт пользователей и базы внутри кластера, опишите их ресурсами yandex_mdb_postgresql_user и yandex_mdb_postgresql_database")
 	}
 	if len(request.HostSpecs) == 0 {
 		return nil, status.Error(codes.InvalidArgument, "Кластеру PostgreSQL нужен хотя бы один хост")
@@ -272,7 +272,7 @@ func clusterConfig(spec *postgresql.ConfigSpec) (*postgresql.ClusterConfig, erro
 	name := protoreflect.Name("postgresql_config_" + versionSuffix(spec.GetVersion()))
 	field := config.ProtoReflect().Descriptor().Fields().ByName(name)
 	if spec.GetVersion() == "" || field == nil {
-		return nil, status.Errorf(codes.InvalidArgument, "В учебном облаке нет PostgreSQL версии %q", spec.GetVersion())
+		return nil, status.Errorf(codes.InvalidArgument, "В эмуляторе Yandex Cloud нет PostgreSQL версии %q", spec.GetVersion())
 	}
 	set := config.ProtoReflect().Mutable(field).Message()
 	given := spec.ProtoReflect().Get(spec.ProtoReflect().Descriptor().Fields().ByName(name)).Message()

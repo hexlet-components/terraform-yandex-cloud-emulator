@@ -1,4 +1,4 @@
-module github.com/hexlet-components/terraform-training-cloud
+module github.com/hexlet-components/terraform-yandex-cloud-emulator
 
 go 1.27.5
 
