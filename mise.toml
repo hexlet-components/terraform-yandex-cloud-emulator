@@ -1,5 +1,6 @@
 [tools]
-betterleaks = "latest"
+# Закреплён мажор: во второй версии сменились параметры командной строки
+betterleaks = "2"
 # Минор совпадает с images/go/Dockerfile в hexlet-exercise-kit
 go = "1.27"
 "go:golang.org/x/vuln/cmd/govulncheck" = "latest"

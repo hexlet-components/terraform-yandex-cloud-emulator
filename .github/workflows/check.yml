@@ -49,13 +49,7 @@ jobs:
           commitlint --from "$FROM" --to "$TO"
 
       - name: Secrets
-        run: |
-          # У первого пуша нет предыдущего коммита, тогда проверяется вся история.
-          RANGE="$FROM..$TO"
-          if [ "$FROM" = "0000000000000000000000000000000000000000" ]; then
-            RANGE="$TO"
-          fi
-          betterleaks git --log-opts="$RANGE" --no-banner .
+        run: betterleaks git --revision="$FROM..$TO" --no-banner .
         env:
           FROM: ${{ github.event.pull_request.base.sha || github.event.before }}
           TO: ${{ github.event.pull_request.head.sha || github.sha }}

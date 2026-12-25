@@ -41,7 +41,7 @@ resource "yandex_mdb_postgresql_cluster" "dbcluster" {
 resource "yandex_mdb_postgresql_user" "dbuser" {
   cluster_id = yandex_mdb_postgresql_cluster.dbcluster.id
   name       = "hexlet"
-  password   = "hexlet-password"
+  password   = "hexlet-password" # betterleaks:allow
 }
 
 resource "yandex_mdb_postgresql_database" "db" {
