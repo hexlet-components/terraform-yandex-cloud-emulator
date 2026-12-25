@@ -15,6 +15,7 @@
     --network: light-dark(#2f6fde, #7eaaf5);
     --subnet: light-dark(#0b8073, #52c5b5);
     --open: light-dark(#c2540a, #f79a54);
+    --balancer: light-dark(#7a3fc4, #bd97f5);
     --fresh: light-dark(#fff3c4, #4a3f14);
   }
   * { box-sizing: border-box; }
@@ -32,6 +33,10 @@
   #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #wires path { fill: none; stroke: var(--open); stroke-width: 2.5; }
   #wires circle { fill: var(--open); }
+  #wires path.balanced { stroke: var(--balancer); }
+  #wires circle.balanced { fill: var(--balancer); }
+  /* С балансировщиком линии идут по дорожке справа от всей карты */
+  #map.routed { padding-right: 30px; }
   .internet { padding: 9px 16px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font-weight: 600; text-align: center; }
   .internet.open { border-color: var(--open); color: var(--open); }
 
@@ -50,6 +55,8 @@
   .card summary::after { content: 'Подробнее'; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
   .card[open] summary::after { content: 'Свернуть'; }
   .card.open-to-internet { border-color: var(--open); }
+  .card.balancer { margin-top: 18px; border: 2px solid var(--balancer); }
+  .card.balancer .kind, .card.balancer .access { color: var(--balancer); }
   .card.stopped .name { color: var(--muted); }
   .access { font-weight: 600; }
   .open-to-internet .access { color: var(--open); }
@@ -103,8 +110,8 @@
     return node
   }
 
-  const card = ({ item, kind, open, access, address, rows, stopped }, current) => {
-    const node = element('details', `card ${open ? 'open-to-internet' : ''} ${stopped ? 'stopped' : ''}`,
+  const card = ({ item, kind, open, access, address, rows, stopped, className = '' }, current) => {
+    const node = element('details', `card ${open ? 'open-to-internet' : ''} ${stopped ? 'stopped' : ''} ${className}`,
       element('summary', '',
         element('div', 'kind muted', kind),
         element('div', 'name', item.name || 'Без имени'),
@@ -112,6 +119,7 @@
         element('p', '', code(address))),
       element('dl', '', ...rows.flatMap(([key, value]) => [element('dt', '', key), element('dd', '', value)])))
     node.dataset.kind = kind
+    node.dataset.id = item.id
     const key = item.host || item.id
     node.open = expanded.has(key)
     node.addEventListener('toggle', () => {
@@ -148,6 +156,24 @@
     rows: [['Базы', item.databases.join(', ') || 'нет'], ['ID', code(item.id)]],
   }, current)
 
+  const balancer = (item, current) => {
+    const targets = item.targets.map(target => target.name || `${target.address} (сервера нет)`).join(', ')
+    const ports = item.listeners.map(({ port, targetPort }) => port === targetPort ? port : `${port} → ${targetPort}`)
+    return card({
+      item,
+      className: 'balancer',
+      kind: item.external ? 'Балансировщик' : 'Внутренний балансировщик',
+      open: item.external && item.listeners.length > 0,
+      access: targets ? `Распределяет запросы: ${targets}` : 'Серверы не подключены',
+      address: [...new Set(item.listeners.map(({ address, port }) => `${address}:${port}`))].join(', ') || 'Слушателей нет',
+      rows: [
+        ['Порты', ports.join(', ') || 'нет'],
+        ['Целевые группы', item.groups.join(', ') || 'нет'],
+        ['ID', code(item.id)],
+      ],
+    }, current)
+  }
+
   const box = (className, kind, item, current, ...children) => {
     const node = element('section', className, element('div', 'kind', kind), element('div', 'name', item.name || 'Без имени'), ...children)
     node.dataset.kind = kind
@@ -170,32 +196,64 @@
     element('p', 'muted', 'Опишите ресурсы и выполните в терминале ', code('terraform apply')))
 
   // Линия спускается по дорожке справа от карточек, поэтому не проходит через них.
+  // Если есть балансировщик, она сначала обходит его карточку справа от карты.
   const drawWires = () => {
     const svg = map.querySelector('#wires')
     if (!svg) return
     const origin = map.getBoundingClientRect()
-    const start = map.querySelector('.internet').getBoundingClientRect().bottom - origin.top
-    const shape = (tag, attributes) => {
+    const internet = map.querySelector('.internet').getBoundingClientRect()
+    const routed = map.classList.contains('routed')
+    const shape = (tag, className, attributes) => {
       const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
-      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value)
+      for (const [key, value] of Object.entries({ class: className, ...attributes })) node.setAttribute(key, value)
       return node
     }
-    svg.replaceChildren(...[...map.querySelectorAll('.open-to-internet')].flatMap(node => {
+    const wire = (from, node, { className, side, bus, lane, entry }) => {
+      const target = node.getBoundingClientRect()
+      const x = target.right - origin.left
+      const y = target.top - origin.top + entry
+      const gutter = origin.width - side
+      const network = node.closest('.network')
+      const start = `M${from.x - origin.left} ${from.y - origin.top}`
+      const path = network
+        ? `${start}H${gutter}V${network.getBoundingClientRect().top - origin.top - bus}H${x + lane}V${y}H${x}`
+        : `${start}H${gutter}V${y}H${x}`
+      return [shape('path', className, { d: path }), shape('circle', className, { cx: x, cy: y, r: 5 })]
+    }
+    const straight = node => {
       const target = node.getBoundingClientRect()
       const x = target.right - origin.left
       const y = target.top - origin.top + 24
-      return [shape('path', { d: `M${x + 17} ${start}V${y}H${x}` }), shape('circle', { cx: x, cy: y, r: 5 })]
-    }))
+      return [
+        shape('path', '', { d: `M${x + 17} ${internet.bottom - origin.top}V${y}H${x}` }),
+        shape('circle', '', { cx: x, cy: y, r: 5 }),
+      ]
+    }
+    const source = { x: internet.right, y: (internet.top + internet.bottom) / 2 }
+    const open = [...map.querySelectorAll('.open-to-internet')].flatMap(node => routed
+      ? wire(source, node, { className: '', side: 5, bus: 10, lane: 23, entry: 24 })
+      : straight(node))
+    const balanced = [...map.querySelectorAll('.balancer')].flatMap(node => {
+      const edge = node.getBoundingClientRect()
+      return node.targets.flatMap(id => [...map.querySelectorAll(`.subnet .card[data-id="${id}"]`)]
+        .flatMap(server => wire({ x: edge.right, y: edge.top + 52 }, server,
+          { className: 'balanced', side: 16, bus: 20, lane: 11, entry: 44 })))
+    })
+    svg.replaceChildren(...open, ...balanced)
   }
 
-  const render = ({ networks, disks, events: log }) => {
+  const render = ({ balancers, networks, disks, events: log }) => {
     const current = new Map()
-    const blocks = networks.map(item => network(item, current))
+    const blocks = [
+      ...balancers.map(item => Object.assign(balancer(item, current), { targets: item.targets.map(({ server }) => server).filter(Boolean) })),
+      ...networks.map(item => network(item, current)),
+    ]
+    map.classList.toggle('routed', balancers.length > 0)
     if (blocks.length) {
       const wires = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
       wires.id = 'wires'
       wires.setAttribute('aria-hidden', 'true')
-      const open = blocks.some(node => node.querySelector('.open-to-internet'))
+      const open = blocks.some(node => node.matches('.open-to-internet') || node.querySelector('.open-to-internet'))
       map.replaceChildren(element('div', `internet ${open ? 'open' : ''}`, 'Интернет'), ...blocks, wires)
     } else {
       map.replaceChildren(empty())

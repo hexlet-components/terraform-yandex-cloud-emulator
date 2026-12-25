@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/compute/v1"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/loadbalancer/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/mdb/postgresql/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/vpc/v1"
 )
@@ -51,10 +52,33 @@ type databaseView struct {
 	Databases []string `json:"databases"`
 }
 
+type balancerView struct {
+	ID        string         `json:"id"`
+	Name      string         `json:"name"`
+	External  bool           `json:"external"`
+	Listeners []listenerView `json:"listeners"`
+	Groups    []string       `json:"groups"`
+	Targets   []targetView   `json:"targets"`
+}
+
+type listenerView struct {
+	Address    string `json:"address"`
+	Port       int64  `json:"port"`
+	TargetPort int64  `json:"targetPort"`
+}
+
+// targetView это адрес из целевой группы. Сервера за ним может не быть, тогда Server пуст.
+type targetView struct {
+	Address string `json:"address"`
+	Server  string `json:"server"`
+	Name    string `json:"name"`
+}
+
 type cloudView struct {
-	Networks []networkView `json:"networks"`
-	Disks    []string      `json:"disks"`
-	Events   []event       `json:"events"`
+	Balancers []balancerView `json:"balancers"`
+	Networks  []networkView  `json:"networks"`
+	Disks     []string       `json:"disks"`
+	Events    []event        `json:"events"`
 }
 
 func newConsole(s *store) http.Handler {
@@ -81,10 +105,13 @@ func newConsole(s *store) http.Handler {
 func (s *store) view() cloudView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result := cloudView{Networks: []networkView{}, Disks: []string{}, Events: slices.Clone(s.events)}
+	result := cloudView{Balancers: []balancerView{}, Networks: []networkView{}, Disks: []string{}, Events: slices.Clone(s.events)}
 	slices.Reverse(result.Events)
 	if result.Events == nil {
 		result.Events = []event{}
+	}
+	for _, balancer := range list[*loadbalancer.NetworkLoadBalancer](s) {
+		result.Balancers = append(result.Balancers, s.balancerView(balancer))
 	}
 	for _, network := range list[*vpc.Network](s) {
 		item := networkView{ID: network.Id, Name: network.Name, Subnets: []subnetView{}}
@@ -101,6 +128,40 @@ func (s *store) view() cloudView {
 		}
 	}
 	return result
+}
+
+func (s *store) balancerView(balancer *loadbalancer.NetworkLoadBalancer) balancerView {
+	result := balancerView{
+		ID: balancer.Id, Name: balancer.Name, External: balancer.Type == loadbalancer.NetworkLoadBalancer_EXTERNAL,
+		Listeners: []listenerView{}, Groups: []string{}, Targets: []targetView{},
+	}
+	for _, listener := range balancer.Listeners {
+		result.Listeners = append(result.Listeners, listenerView{
+			Address: listener.Address, Port: listener.Port, TargetPort: listener.TargetPort,
+		})
+	}
+	for _, attached := range balancer.AttachedTargetGroups {
+		group, err := find[*loadbalancer.TargetGroup](s, attached.TargetGroupId, "целевая группа")
+		if err != nil {
+			continue
+		}
+		result.Groups = append(result.Groups, title(group))
+		for _, target := range group.Targets {
+			result.Targets = append(result.Targets, s.targetView(target))
+		}
+	}
+	return result
+}
+
+func (s *store) targetView(target *loadbalancer.Target) targetView {
+	for _, instance := range list[*compute.Instance](s) {
+		for _, networkInterface := range instance.NetworkInterfaces {
+			if networkInterface.SubnetId == target.SubnetId && networkInterface.GetPrimaryV4Address().GetAddress() == target.Address {
+				return targetView{Address: target.Address, Server: instance.Id, Name: title(instance)}
+			}
+		}
+	}
+	return targetView{Address: target.Address}
 }
 
 func (s *store) subnetView(subnet *vpc.Subnet) subnetView {

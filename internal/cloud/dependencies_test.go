@@ -134,8 +134,20 @@ resource "yandex_dns_recordset" "found" {
 func TestBalancer(t *testing.T) {
 	p := newProject(t, "balancer")
 	p.apply("6 added")
-	if balancer := p.must("state", "show", "yandex_lb_network_load_balancer.web"); !strings.Contains(balancer, `"203.0.113.1"`) {
-		t.Errorf("у слушателя нет внешнего адреса\n%s", balancer)
+	view := p.view()
+	if len(view.Balancers) != 1 {
+		t.Fatalf("на странице балансировщиков: %d", len(view.Balancers))
+	}
+	balancer := view.Balancers[0]
+	if !balancer.External || balancer.Listeners[0] != (listenerView{Address: "203.0.113.1", Port: 80, TargetPort: 80}) {
+		t.Errorf("неожиданный балансировщик: %+v", balancer)
+	}
+	servers := map[string]bool{}
+	for _, target := range balancer.Targets {
+		servers[target.Name] = target.Server != ""
+	}
+	if !servers["web-1"] || !servers["web-2"] {
+		t.Errorf("балансировщик не связан с серверами: %+v", balancer.Targets)
 	}
 	p.destroy("6 destroyed")
 }
