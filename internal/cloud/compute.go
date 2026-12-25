@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/compute/v1"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/loadbalancer/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/operation"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/vpc/v1"
 	"google.golang.org/grpc/codes"
@@ -329,12 +330,19 @@ func (s *store) networkInterface(index string, spec *compute.NetworkInterfaceSpe
 }
 
 // freeAddress берёт первый свободный адрес подсети. Первые два занимает облако.
-func (s *store) freeAddress(subnet *vpc.Subnet) (string, error) {
+// В listeners передаются слушатели балансировщика, который ещё не сохранён.
+func (s *store) freeAddress(subnet *vpc.Subnet, listeners ...*loadbalancer.Listener) (string, error) {
 	used := map[string]bool{}
 	for _, instance := range list[*compute.Instance](s) {
 		for _, networkInterface := range instance.NetworkInterfaces {
 			used[networkInterface.GetPrimaryV4Address().GetAddress()] = true
 		}
+	}
+	for _, balancer := range list[*loadbalancer.NetworkLoadBalancer](s) {
+		listeners = append(listeners, balancer.Listeners...)
+	}
+	for _, listener := range listeners {
+		used[listener.Address] = true
 	}
 	for _, block := range subnet.V4CidrBlocks {
 		prefix, err := netip.ParsePrefix(block)

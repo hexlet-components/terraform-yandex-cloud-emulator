@@ -6,9 +6,13 @@ import (
 	"strings"
 
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/compute/v1"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/dns/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/endpoint"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/iam/v1"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/loadbalancer/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/mdb/postgresql/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/operation"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/resourcemanager/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/vpc/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -36,6 +40,11 @@ func NewServer(address string, tls credentials.TransportCredentials) (*grpc.Serv
 	compute.RegisterImageServiceServer(server, &images{})
 	compute.RegisterDiskServiceServer(server, &disks{store: s})
 	compute.RegisterInstanceServiceServer(server, &instances{store: s})
+	dns.RegisterDnsZoneServiceServer(server, &zones{store: s})
+	iam.RegisterServiceAccountServiceServer(server, &serviceAccounts{store: s})
+	resourcemanager.RegisterFolderServiceServer(server, &folders{store: s})
+	loadbalancer.RegisterTargetGroupServiceServer(server, &targetGroups{store: s})
+	loadbalancer.RegisterNetworkLoadBalancerServiceServer(server, &balancers{store: s})
 	return server, newConsole(s)
 }
 
@@ -73,6 +82,7 @@ type endpoints struct {
 
 var serviceNames = []string{
 	"endpoint", "operation", "iam", "resource-manager", "resourcemanager", "vpc", "compute", "managed-postgresql",
+	"dns", "load-balancer",
 }
 
 func (e *endpoints) List(context.Context, *endpoint.ListApiEndpointsRequest) (*endpoint.ListApiEndpointsResponse, error) {

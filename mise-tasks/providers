@@ -27,8 +27,9 @@ if [ "$(uname -sm)" != "Linux x86_64" ]; then
   exit 1
 fi
 
-# Версия провайдера Yandex та же, что в images/terraform/Dockerfile, её
-# поднимают вместе. random и local нужны модулю из урока «Модули».
+# Версия провайдера Yandex та же, что в images_examples/go/terraform/Dockerfile
+# в hexlet-exercise-kit, её поднимают вместе. random и local нужны модулю из
+# урока «Модули».
 fetch yandex-cloud/yandex 0.272.0 37b15f5e32d3cd17e212efdbdae48ca867529349d229aa44f2061e64eda4fd4c \
   https://github.com/yandex-cloud/terraform-provider-yandex/releases/download/v0.272.0/terraform-provider-yandex_0.272.0_linux_amd64.zip
 fetch hashicorp/random 3.9.1 60b4f8a8ef18f52bf8e19215229dae408bee732825964092db7c989fd2de4097 \

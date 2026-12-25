@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/access"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/dns/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/operation"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -28,10 +30,13 @@ type resource interface {
 // store хранит всё состояние облака. Блокировку держит перехватчик gRPC на
 // время всего запроса, поэтому методы хранилища сами её не берут.
 type store struct {
-	mu         sync.Mutex
-	resources  map[string]resource
-	order      []string
-	databases  map[string]*databaseServer
+	mu        sync.Mutex
+	resources map[string]resource
+	order     []string
+	databases map[string]*databaseServer
+	// records это записи DNS по id зоны, bindings это роли по id каталога
+	records    map[string][]*dns.RecordSet
+	bindings   map[string][]*access.AccessBinding
 	operations map[string]*operation.Operation
 	events     []event
 	external   int
@@ -57,6 +62,8 @@ func newStore() *store {
 	return &store{
 		resources:  map[string]resource{},
 		databases:  map[string]*databaseServer{},
+		records:    map[string][]*dns.RecordSet{},
+		bindings:   map[string][]*access.AccessBinding{},
 		operations: map[string]*operation.Operation{},
 	}
 }

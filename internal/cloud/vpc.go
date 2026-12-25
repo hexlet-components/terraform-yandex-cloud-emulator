@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/compute/v1"
+	"github.com/yandex-cloud/go-genproto/yandex/cloud/loadbalancer/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/mdb/postgresql/v1"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/operation"
 	"github.com/yandex-cloud/go-genproto/yandex/cloud/vpc/v1"
@@ -142,6 +143,13 @@ func (n *subnets) Delete(_ context.Context, request *vpc.DeleteSubnetRequest) (*
 		for _, host := range server.hosts {
 			if host.SubnetId == subnet.Id {
 				return nil, status.Errorf(codes.FailedPrecondition, "Подсеть нельзя удалить, пока в ней есть хост базы данных %s", host.Name)
+			}
+		}
+	}
+	for _, balancer := range list[*loadbalancer.NetworkLoadBalancer](n.store) {
+		for _, listener := range balancer.Listeners {
+			if listener.SubnetId == subnet.Id {
+				return nil, status.Errorf(codes.FailedPrecondition, "Подсеть нельзя удалить, пока в ней есть балансировщик %s", title(balancer))
 			}
 		}
 	}

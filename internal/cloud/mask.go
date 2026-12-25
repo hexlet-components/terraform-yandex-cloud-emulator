@@ -7,6 +7,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 // applyMask возвращает копию current с полями из paths, взятыми у desired.
@@ -20,6 +21,14 @@ func applyMask[T proto.Message](current, desired T, paths []string) (T, error) {
 		}
 	}
 	return updated, nil
+}
+
+// pathsOr возвращает поля маски. Запрос без маски меняет все поля из fields.
+func pathsOr(mask *fieldmaskpb.FieldMask, fields ...string) []string {
+	if paths := mask.GetPaths(); len(paths) > 0 {
+		return paths
+	}
+	return fields
 }
 
 func unsupportedField(path string) error {

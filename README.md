@@ -25,10 +25,13 @@
 | Раздел | Ресурсы |
 | --- | --- |
 | Сети | `yandex_vpc_network`, `yandex_vpc_subnet` |
-| Серверы | `yandex_compute_instance`, `yandex_compute_disk`, источник данных `yandex_compute_image` (семейства `ubuntu-2204-lts` и `ubuntu-2404-lts`) |
+| Серверы | `yandex_compute_instance`, `yandex_compute_disk`, источники данных `yandex_compute_instance` и `yandex_compute_image` (семейства `ubuntu-2204-lts` и `ubuntu-2404-lts`) |
+| Балансировщик | `yandex_lb_network_load_balancer`, `yandex_lb_target_group` |
+| DNS | `yandex_dns_zone` (ресурс и источник данных), `yandex_dns_recordset` |
+| Доступ | `yandex_iam_service_account`, `yandex_resourcemanager_folder_iam_member` |
 | PostgreSQL | `yandex_mdb_postgresql_cluster` (ресурс и источник данных), `yandex_mdb_postgresql_user`, `yandex_mdb_postgresql_database` |
 
-На остальные вызовы эмулятор отвечает ошибкой с именем метода. Проверена версия провайдера 0.272.0, с другими он может не сойтись. Серверы и базы данных при этом не запускаются, от них есть только описание.
+На остальные вызовы эмулятор отвечает ошибкой с именем метода. Бакет `yandex_storage_bucket` сюда не входит, провайдер создаёт его через S3 по отдельному адресу. Проверена версия провайдера 0.272.0, с другими он может не сойтись. Серверы и базы данных при этом не запускаются, от них есть только описание. Балансировщик не передаёт трафик, записи DNS не отвечают на запросы, а роли хранятся, но ничего не запрещают.
 
 ## Запуск
 

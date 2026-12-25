@@ -14,7 +14,7 @@ node = "26"
 osv-scanner = "latest"
 pkl = "latest"
 rumdl = "latest"
-# Версия из images/terraform/Dockerfile, с ней работают практики
+# Версия из images_examples/go/terraform/Dockerfile в hexlet-exercise-kit, с ней работают практики
 terraform = "1.17.3"
 typos = "latest"
 
